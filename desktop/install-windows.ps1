@@ -9,7 +9,7 @@ Add-Type -AssemblyName System.Drawing
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $IconPath = Join-Path $ScriptDir "study-clock.ico"
 $LaunchVbs = Join-Path $ScriptDir "launch.vbs"
-$DataDir = Join-Path $env:LOCALAPPDATA "StudyClock\data"
+$DataDir = if (Test-Path "D:\") { "D:\StudyClock\data" } else { Join-Path $env:LOCALAPPDATA "StudyClock\data" }
 
 New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
 
