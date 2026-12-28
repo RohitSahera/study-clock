@@ -202,6 +202,9 @@ export function getDefaultDataDir() {
   if (process.env.STUDY_CLOCK_DATA_DIR) {
     return path.resolve(process.env.STUDY_CLOCK_DATA_DIR);
   }
+  if (fs.existsSync("D:\\")) {
+    return path.join("D:\\", "StudyClock", "data");
+  }
   const localAppData = process.env.LOCALAPPDATA;
   if (localAppData) {
     return path.join(localAppData, "StudyClock", "data");
