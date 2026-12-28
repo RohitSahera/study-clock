@@ -24,12 +24,12 @@ try {
   Write-Output "Stopped running Study Clock server."
 } catch {}
 
+$DataRoot = if (Test-Path "D:\") { "D:\StudyClock" } else { Join-Path $env:LOCALAPPDATA "StudyClock" }
 if ($DeleteData) {
-  $dataDir = Join-Path $env:LOCALAPPDATA "StudyClock"
-  if (Test-Path $dataDir) {
-    Remove-Item $dataDir -Recurse -Force
-    Write-Output "Removed local data directory: $dataDir"
+  if (Test-Path $DataRoot) {
+    Remove-Item $DataRoot -Recurse -Force
+    Write-Output "Removed local data directory: $DataRoot"
   }
 } else {
-  Write-Output "Kept local study data safe in: $(Join-Path $env:LOCALAPPDATA 'StudyClock\data')"
+  Write-Output "Kept local study data safe in: $(Join-Path $DataRoot 'data')"
 }
