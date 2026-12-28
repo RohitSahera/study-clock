@@ -1,21 +1,26 @@
-﻿# Study Clock — Native Windows Always-on-Top Timer Widget & System Tray
+﻿# Study Clock — WPF Floating Timer Widget & System Tray (matches Study Clock design system)
 param(
   [string]$ServerUrl = "http://127.0.0.1:47831",
   [switch]$StartHidden
 )
 
+Add-Type -AssemblyName PresentationFramework
+Add-Type -AssemblyName PresentationCore
+Add-Type -AssemblyName WindowsBase
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
-[System.Windows.Forms.Application]::EnableVisualStyles()
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $IconPath = Join-Path $ScriptDir "study-clock.ico"
 $DataRoot = if ($env:STUDY_CLOCK_DATA_DIR) { Split-Path -Parent $env:STUDY_CLOCK_DATA_DIR } else { Join-Path $env:LOCALAPPDATA "StudyClock" }
 $WidgetStatePath = Join-Path $DataRoot "widget-state.json"
 
-function Get-LocalDateStr {
-  return (Get-Date).ToString("yyyy-MM-dd")
-}
+# Single-instance guard
+$createdNew = $false
+$mutex = New-Object System.Threading.Mutex($true, "Local\StudyClockDesktopWidgetWpf", [ref]$createdNew)
+if (-not $createdNew) { exit 0 }
+
+function Get-LocalDateStr { return (Get-Date).ToString("yyyy-MM-dd") }
 
 function Load-WidgetPos {
   try {
@@ -26,18 +31,17 @@ function Load-WidgetPos {
   return $null
 }
 
-function Save-WidgetPos([int]$x, [int]$y) {
+function Save-WidgetPos([double]$x, [double]$y) {
   try {
     New-Item -ItemType Directory -Force -Path $DataRoot | Out-Null
-    @{ x = $x; y = $y } | ConvertTo-Json -Compress | Set-Content -Path $WidgetStatePath -Encoding UTF8
+    @{ x = [math]::Round($x); y = [math]::Round($y) } | ConvertTo-Json -Compress | Set-Content -Path $WidgetStatePath -Encoding UTF8
   } catch {}
 }
 
 function Invoke-ClockApi([string]$Method, [string]$Path, $BodyObj = $null) {
   try {
-    $uri = "$ServerUrl$Path"
     $params = @{
-      Uri = $uri
+      Uri = "$ServerUrl$Path"
       Method = $Method
       TimeoutSec = 3
       UseBasicParsing = $true
@@ -62,7 +66,7 @@ function Open-MainWindow {
   )
   foreach ($b in $appBrowsers) {
     if (Test-Path $b) {
-      Start-Process -FilePath $b -ArgumentList "--app=$url", "--window-size=1180,780" | Out-Null
+      Start-Process -FilePath $b -ArgumentList "--app=$url", "--window-size=1220,820" | Out-Null
       return
     }
   }
@@ -75,7 +79,10 @@ function Format-Elapsed([double]$ms) {
   $h = [math]::Floor($totalSec / 3600)
   $m = [math]::Floor(($totalSec % 3600) / 60)
   $s = $totalSec % 60
-  return ("{0:00}:{1:00}:{2:00}" -f [int]$h, [int]$m, [int]$s)
+  if ($h -ge 1) {
+    return ("{0}:{1:00}:{2:00}" -f [int]$h, [int]$m, [int]$s)
+  }
+  return ("{0:00}:{1:00}" -f [int]$m, [int]$s)
 }
 
 function Get-CurrentMs($state) {
@@ -88,194 +95,354 @@ function Get-CurrentMs($state) {
   return $acc
 }
 
-# Colors matching Study Clock dark palette
-$bgColor      = [System.Drawing.Color]::FromArgb(15, 20, 25)
-$borderColor  = [System.Drawing.Color]::FromArgb(40, 52, 66)
-$btnBg        = [System.Drawing.Color]::FromArgb(26, 35, 45)
-$btnHover     = [System.Drawing.Color]::FromArgb(38, 50, 64)
-$textPrimary  = [System.Drawing.Color]::FromArgb(241, 245, 249)
-$textMuted    = [System.Drawing.Color]::FromArgb(148, 163, 184)
-$emerald      = [System.Drawing.Color]::FromArgb(16, 185, 129)
-$amber        = [System.Drawing.Color]::FromArgb(245, 158, 11)
-$slate        = [System.Drawing.Color]::FromArgb(100, 116, 139)
-
-# Prevent duplicate widget instances
-$createdNew = $false
-$mutex = New-Object System.Threading.Mutex($true, "Local\StudyClockDesktopWidget", [ref]$createdNew)
-if (-not $createdNew) {
-  exit 0
+function ConvertFrom-Hex([string]$hex) {
+  return [System.Windows.Media.BrushConverter]::new().ConvertFromString($hex)
 }
 
-# Build Floating Form
-$form = New-Object System.Windows.Forms.Form
-$form.Text = "Study Clock"
-$form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
-$form.Size = New-Object System.Drawing.Size(268, 118)
-$form.StartPosition = [System.Windows.Forms.FormStartPosition]::Manual
-$form.TopMost = $true
-$form.ShowInTaskbar = $false
-$form.BackColor = $bgColor
-$form.Opacity = 0.96
+# Build true hardware-accelerated WPF Window with 20px rounded corners + drop shadow
+[xml]$xaml = @"
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Study Clock"
+        Width="316" Height="162"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType">
+
+  <Window.Resources>
+    <Style x:Key="PillBtn" TargetType="Button">
+      <Setter Property="Height" Value="30"/>
+      <Setter Property="FontFamily" Value="Segoe UI"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="12,0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Bd"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="15"
+                    Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Opacity" Value="0.88"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Bd" Property="Opacity" Value="0.76"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="IconBtn" TargetType="Button">
+      <Setter Property="Width" Value="26"/>
+      <Setter Property="Height" Value="26"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="FontFamily" Value="Segoe UI"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#20808080"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+
+  <!-- Outer margin allows clean soft drop shadow without clipping -->
+  <Grid Margin="14">
+    <Border x:Name="Card"
+            CornerRadius="20"
+            Background="#FAFFFFFF"
+            BorderBrush="#1A141413"
+            BorderThickness="1">
+      <Border.Effect>
+        <DropShadowEffect BlurRadius="22" ShadowDepth="6" Direction="270" Opacity="0.22" Color="#000000"/>
+      </Border.Effect>
+
+      <Grid Margin="16,12,14,13">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Row 0: Task header + subtle icon buttons -->
+        <Grid Grid.Row="0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+
+          <Ellipse x:Name="StatusDot" Grid.Column="0" Width="7" Height="7" Fill="#71706B" VerticalAlignment="Center" Margin="0,0,7,0"/>
+          <TextBlock x:Name="TaskText" Grid.Column="1" Text="Ready to focus"
+                     FontFamily="Segoe UI" FontSize="11.5" FontWeight="SemiBold"
+                     Foreground="#71706B" VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis"/>
+
+          <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button x:Name="OpenIconBtn" Style="{StaticResource IconBtn}" ToolTip="Open Study Clock" Foreground="#71706B" Content="&#x2197;"/>
+            <Button x:Name="HideIconBtn" Style="{StaticResource IconBtn}" ToolTip="Hide to system tray" Foreground="#71706B" Content="&#x2013;" Margin="1,0,0,0"/>
+          </StackPanel>
+        </Grid>
+
+        <!-- Row 1: Crisp circular progress ring + live timer + meta -->
+        <Grid Grid.Row="1" Margin="0,6,0,8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+
+          <Grid Grid.Column="0" Width="46" Height="46" Margin="0,0,12,0" VerticalAlignment="Center">
+            <Ellipse x:Name="RingTrack" Stroke="#EAE8E1" StrokeThickness="4"/>
+            <Path x:Name="RingArc" Stroke="#0F766E" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+            <TextBlock x:Name="RingPctText" Text="0%" FontFamily="Segoe UI" FontSize="9.5" FontWeight="Bold"
+                       Foreground="#71706B" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Grid>
+
+          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <TextBlock x:Name="TimeText" Text="00:00"
+                       FontFamily="Cascadia Mono, Consolas, Courier New"
+                       FontSize="30" FontWeight="SemiBold"
+                       Foreground="#141413" Margin="0,-3,0,0"/>
+            <TextBlock x:Name="MetaText" Text="Target 25m · Today 0m"
+                       FontFamily="Segoe UI" FontSize="10.5"
+                       Foreground="#71706B" Margin="1,0,0,0"/>
+          </StackPanel>
+        </Grid>
+
+        <!-- Row 2: Crisp modern pill controls -->
+        <Grid Grid.Row="2">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+
+          <Button x:Name="ToggleBtn" Grid.Column="0" Style="{StaticResource PillBtn}"
+                  Content="Start Focus" Background="#0F766E" BorderBrush="#0F766E" Foreground="#FFFFFF"
+                  Margin="0,0,7,0"/>
+          <Button x:Name="FinishBtn" Grid.Column="1" Style="{StaticResource PillBtn}"
+                  Content="Finish" Width="76"
+                  Background="#F2F1EC" BorderBrush="#1C141413" Foreground="#141413"
+                  IsEnabled="False"/>
+        </Grid>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>
+"@
+
+$reader = New-Object System.Xml.XmlNodeReader $xaml
+$window = [Windows.Markup.XamlReader]::Load($reader)
+
 if (Test-Path $IconPath) {
-  $form.Icon = New-Object System.Drawing.Icon($IconPath)
+  $window.Icon = [System.Windows.Media.Imaging.BitmapFrame]::Create([Uri]::new($IconPath))
 }
 
+# Grab named controls
+$Card        = $window.FindName("Card")
+$StatusDot   = $window.FindName("StatusDot")
+$TaskText    = $window.FindName("TaskText")
+$OpenIconBtn = $window.FindName("OpenIconBtn")
+$HideIconBtn = $window.FindName("HideIconBtn")
+$RingTrack   = $window.FindName("RingTrack")
+$RingArc     = $window.FindName("RingArc")
+$RingPctText = $window.FindName("RingPctText")
+$TimeText    = $window.FindName("TimeText")
+$MetaText    = $window.FindName("MetaText")
+$ToggleBtn   = $window.FindName("ToggleBtn")
+$FinishBtn   = $window.FindName("FinishBtn")
+
+# Restore saved position
 $savedPos = Load-WidgetPos
-$workArea = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+$workArea = [System.Windows.SystemParameters]::WorkArea
 if ($savedPos -and $null -ne $savedPos.x -and $null -ne $savedPos.y) {
-  $px = [math]::Max($workArea.Left, [math]::Min($workArea.Right - $form.Width, [int]$savedPos.x))
-  $py = [math]::Max($workArea.Top, [math]::Min($workArea.Bottom - $form.Height, [int]$savedPos.y))
-  $form.Location = New-Object System.Drawing.Point($px, $py)
+  $window.Left = [math]::Max($workArea.Left, [math]::Min($workArea.Right - $window.Width, [double]$savedPos.x))
+  $window.Top  = [math]::Max($workArea.Top,  [math]::Min($workArea.Bottom - $window.Height, [double]$savedPos.y))
 } else {
-  $form.Location = New-Object System.Drawing.Point(($workArea.Right - $form.Width - 20), ($workArea.Bottom - $form.Height - 20))
+  $window.Left = $workArea.Right - $window.Width - 12
+  $window.Top  = $workArea.Bottom - $window.Height - 12
 }
 
-# Paint subtle hairline border
-$form.Add_Paint({
-  param($s, $e)
-  $pen = New-Object System.Drawing.Pen($borderColor, 1)
-  $e.Graphics.DrawRectangle($pen, 0, 0, $s.Width - 1, $s.Height - 1)
-  $pen.Dispose()
-})
-
-# Status Dot + Header Label
-$dot = New-Object System.Windows.Forms.Label
-$dot.Text = [char]0x25CF
-$dot.Font = New-Object System.Drawing.Font("Segoe UI", 9, [System.Drawing.FontStyle]::Regular)
-$dot.ForeColor = $slate
-$dot.Location = New-Object System.Drawing.Point(14, 10)
-$dot.Size = New-Object System.Drawing.Size(14, 18)
-
-$taskLabel = New-Object System.Windows.Forms.Label
-$taskLabel.Text = "Study Clock"
-$taskLabel.Font = New-Object System.Drawing.Font("Segoe UI", 9, [System.Drawing.FontStyle]::Regular)
-$taskLabel.ForeColor = $textMuted
-$taskLabel.Location = New-Object System.Drawing.Point(29, 10)
-$taskLabel.Size = New-Object System.Drawing.Size(196, 18)
-$taskLabel.AutoEllipsis = $true
-
-$hideBtn = New-Object System.Windows.Forms.Label
-$hideBtn.Text = [char]0x2014
-$hideBtn.Font = New-Object System.Drawing.Font("Segoe UI", 9, [System.Drawing.FontStyle]::Bold)
-$hideBtn.ForeColor = $textMuted
-$hideBtn.Location = New-Object System.Drawing.Point(238, 8)
-$hideBtn.Size = New-Object System.Drawing.Size(20, 20)
-$hideBtn.TextAlign = [System.Drawing.ContentAlignment]::MiddleCenter
-$hideBtn.Cursor = [System.Windows.Forms.Cursors]::Hand
-
-# Big Clock Display
-$timeLabel = New-Object System.Windows.Forms.Label
-$timeLabel.Text = "00:00:00"
-$timeLabel.Font = New-Object System.Drawing.Font("Consolas", 25, [System.Drawing.FontStyle]::Bold)
-$timeLabel.ForeColor = $textPrimary
-$timeLabel.Location = New-Object System.Drawing.Point(14, 30)
-$timeLabel.Size = New-Object System.Drawing.Size(240, 42)
-$timeLabel.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
-
-function New-WidgetButton([string]$text, [int]$x, [int]$w, $fg = $null) {
-  $b = New-Object System.Windows.Forms.Button
-  $b.Text = $text
-  $b.Location = New-Object System.Drawing.Point($x, 78)
-  $b.Size = New-Object System.Drawing.Size($w, 28)
-  $b.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
-  $b.FlatAppearance.BorderSize = 1
-  $b.FlatAppearance.BorderColor = $borderColor
-  $b.FlatAppearance.MouseOverBackColor = $btnHover
-  $b.BackColor = $btnBg
-  $b.ForeColor = if ($null -ne $fg) { $fg } else { $textPrimary }
-  $b.Font = New-Object System.Drawing.Font("Segoe UI", 8.5, [System.Drawing.FontStyle]::Bold)
-  $b.Cursor = [System.Windows.Forms.Cursors]::Hand
-  $b.TabStop = $false
-  return $b
-}
-
-$toggleBtn = New-WidgetButton "Start" 14 82 $emerald
-$doneBtn   = New-WidgetButton "Finish" 102 74 $textPrimary
-$openBtn   = New-WidgetButton "Open" 182 72 $textMuted
-
-$form.Controls.AddRange(@($dot, $taskLabel, $hideBtn, $timeLabel, $toggleBtn, $doneBtn, $openBtn))
-
-# Dragging support
-$script:dragging = $false
-$script:dragStart = New-Object System.Drawing.Point(0, 0)
-$dragHandlerDown = {
-  param($s, $e)
-  if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) {
-    $script:dragging = $true
-    $script:dragStart = $e.Location
+# Theme palette (exact match to study-clock/public/styles.css)
+$script:currentTheme = "light"
+function Apply-Theme([string]$theme) {
+  $script:currentTheme = if ($theme -eq "dark") { "dark" } else { "light" }
+  if ($script:currentTheme -eq "dark") {
+    $Card.Background        = ConvertFrom-Hex "#F5121215"
+    $Card.BorderBrush       = ConvertFrom-Hex "#24FFFFFF"
+    $TaskText.Foreground    = ConvertFrom-Hex "#9A9A93"
+    $TimeText.Foreground    = ConvertFrom-Hex "#F4F4F1"
+    $MetaText.Foreground    = ConvertFrom-Hex "#8B8B85"
+    $OpenIconBtn.Foreground = ConvertFrom-Hex "#9A9A93"
+    $HideIconBtn.Foreground = ConvertFrom-Hex "#9A9A93"
+    $RingTrack.Stroke       = ConvertFrom-Hex "#26262C"
+    $RingPctText.Foreground = ConvertFrom-Hex "#A1A19A"
+    $FinishBtn.Background   = ConvertFrom-Hex "#1C1C21"
+    $FinishBtn.BorderBrush  = ConvertFrom-Hex "#28FFFFFF"
+    $FinishBtn.Foreground   = ConvertFrom-Hex "#F4F4F1"
+  } else {
+    $Card.Background        = ConvertFrom-Hex "#F8FFFFFF"
+    $Card.BorderBrush       = ConvertFrom-Hex "#1C141413"
+    $TaskText.Foreground    = ConvertFrom-Hex "#71706B"
+    $TimeText.Foreground    = ConvertFrom-Hex "#141413"
+    $MetaText.Foreground    = ConvertFrom-Hex "#71706B"
+    $OpenIconBtn.Foreground = ConvertFrom-Hex "#71706B"
+    $HideIconBtn.Foreground = ConvertFrom-Hex "#71706B"
+    $RingTrack.Stroke       = ConvertFrom-Hex "#EAE8E1"
+    $RingPctText.Foreground = ConvertFrom-Hex "#71706B"
+    $FinishBtn.Background   = ConvertFrom-Hex "#F2F1EC"
+    $FinishBtn.BorderBrush  = ConvertFrom-Hex "#1C141413"
+    $FinishBtn.Foreground   = ConvertFrom-Hex "#141413"
   }
 }
-$dragHandlerMove = {
-  param($s, $e)
-  if ($script:dragging) {
-    $screenPt = $s.PointToScreen($e.Location)
-    $form.Location = New-Object System.Drawing.Point(
-      ($screenPt.X - $script:dragStart.X - ($s.Left)),
-      ($screenPt.Y - $script:dragStart.Y - ($s.Top))
-    )
+Apply-Theme "light"
+
+# Draw crisp circular arc matching Study Clock ring
+function Update-Ring([double]$fraction, [string]$colorHex) {
+  $f = [math]::Max(0.0, [math]::Min(1.0, $fraction))
+  $RingArc.Stroke = ConvertFrom-Hex $colorHex
+  if ($f -le 0.002) {
+    $RingArc.Data = $null
+    return
   }
-}
-$dragHandlerUp = {
-  param($s, $e)
-  if ($script:dragging) {
-    $script:dragging = $false
-    Save-WidgetPos $form.Left $form.Top
-  }
-}
-foreach ($ctrl in @($form, $dot, $taskLabel, $timeLabel)) {
-  $ctrl.Add_MouseDown($dragHandlerDown)
-  $ctrl.Add_MouseMove($dragHandlerMove)
-  $ctrl.Add_MouseUp($dragHandlerUp)
+  if ($f -ge 0.999) { $f = 0.999 }
+  $cx = 23.0; $cy = 23.0; $r = 21.0
+  $startAngle = -90.0 * [math]::PI / 180.0
+  $sweepAngle = ($f * 360.0) * [math]::PI / 180.0
+  $endAngle = $startAngle + $sweepAngle
+  $sx = $cx + $r * [math]::Cos($startAngle)
+  $sy = $cy + $r * [math]::Sin($startAngle)
+  $ex = $cx + $r * [math]::Cos($endAngle)
+  $ey = $cy + $r * [math]::Sin($endAngle)
+  $large = if ($f -gt 0.5) { 1 } else { 0 }
+  $pathStr = ("M {0:F2},{1:F2} A {2:F2},{2:F2} 0 {3} 1 {4:F2},{5:F2}" -f $sx, $sy, $r, $large, $ex, $ey)
+  $RingArc.Data = [System.Windows.Media.Geometry]::Parse($pathStr)
 }
 
-# Shared state
+# Shared live state
 $script:activeState = $null
+$script:todayMinutes = 0
+$script:dailyGoalMinutes = 240
 $script:connected = $false
 
+function Update-Ui {
+  $isDark = ($script:currentTheme -eq "dark")
+  $accentHex = if ($isDark) { "#2DD4BF" } else { "#0F766E" }
+  $amberHex  = if ($isDark) { "#F59E0B" } else { "#B45309" }
+  $mutedHex  = if ($isDark) { "#8B8B85" } else { "#71706B" }
+
+  if (-not $script:connected) {
+    $StatusDot.Fill = ConvertFrom-Hex $mutedHex
+    $TaskText.Text = "Starting local engine..."
+    $ToggleBtn.Content = "Start Focus"
+    $ToggleBtn.IsEnabled = $false
+    $FinishBtn.IsEnabled = $false
+    Update-Ring 0 $accentHex
+    $RingPctText.Text = "0%"
+    return
+  }
+
+  $st = $script:activeState
+  if (-not $st) { return }
+  $ToggleBtn.IsEnabled = $true
+  $elapsed = Get-CurrentMs $st
+  $elapsedMin = $elapsed / 60000.0
+  $targetMin = [math]::Max(1, [double]($st.targetMinutes))
+  $frac = $elapsedMin / $targetMin
+  $pct = [math]::Min(100, [math]::Floor($frac * 100))
+
+  $TimeText.Text = Format-Elapsed $elapsed
+  $todayTotal = [math]::Round($script:todayMinutes + $elapsedMin)
+  $MetaText.Text = "Target $([int]$targetMin)m  ·  Today ${todayTotal}m"
+
+  $name = if ($st.taskName -and $st.taskName.Trim()) { $st.taskName.Trim() } else { "Ready to focus" }
+  $TaskText.Text = $name
+
+  if ($st.status -eq "running") {
+    $StatusDot.Fill = ConvertFrom-Hex $accentHex
+    $ToggleBtn.Content = "Pause"
+    $ToggleBtn.Background = ConvertFrom-Hex $amberHex
+    $ToggleBtn.BorderBrush = ConvertFrom-Hex $amberHex
+    $ToggleBtn.Foreground = ConvertFrom-Hex "#FFFFFF"
+    Update-Ring $frac $accentHex
+  } elseif ($st.status -eq "paused") {
+    $StatusDot.Fill = ConvertFrom-Hex $amberHex
+    $ToggleBtn.Content = "Resume"
+    $ToggleBtn.Background = ConvertFrom-Hex $accentHex
+    $ToggleBtn.BorderBrush = ConvertFrom-Hex $accentHex
+    $ToggleBtn.Foreground = if ($isDark) { ConvertFrom-Hex "#09090B" } else { ConvertFrom-Hex "#FFFFFF" }
+    Update-Ring $frac $amberHex
+  } else {
+    $StatusDot.Fill = ConvertFrom-Hex $mutedHex
+    $ToggleBtn.Content = "Start Focus"
+    $ToggleBtn.Background = ConvertFrom-Hex $accentHex
+    $ToggleBtn.BorderBrush = ConvertFrom-Hex $accentHex
+    $ToggleBtn.Foreground = if ($isDark) { ConvertFrom-Hex "#09090B" } else { ConvertFrom-Hex "#FFFFFF" }
+    Update-Ring 0 $accentHex
+  }
+
+  $RingPctText.Text = "$pct%"
+  $FinishBtn.IsEnabled = ($elapsed -ge 1000)
+}
+
 function Sync-FromServer {
-  $res = Invoke-ClockApi "GET" ("/api/bootstrap?localDate=" + (Get-LocalDateStr))
+  $todayStr = Get-LocalDateStr
+  $res = Invoke-ClockApi "GET" "/api/bootstrap?localDate=$todayStr"
   if ($res -and (-not $res.locked) -and $res.active) {
     $script:activeState = $res.active
     $script:connected = $true
+    if ($res.settings -and $res.settings.theme) {
+      if ($res.settings.theme -ne $script:currentTheme) {
+        Apply-Theme $res.settings.theme
+      }
+      if ($res.settings.dailyGoalMinutes) {
+        $script:dailyGoalMinutes = [int]$res.settings.dailyGoalMinutes
+      }
+    }
+    if ($res.sessions) {
+      $sumMs = 0
+      foreach ($s in $res.sessions) {
+        if ($s.localDate -eq $todayStr) { $sumMs += [double]$s.durationMs }
+      }
+      $script:todayMinutes = $sumMs / 60000.0
+    }
   } elseif ($res -and $res.locked) {
     $script:connected = $true
-    $taskLabel.Text = "Locked - click Open"
+    $TaskText.Text = "Locked — click open"
   } else {
     $script:connected = $false
   }
   Update-Ui
-}
-
-function Update-Ui {
-  if (-not $script:connected) {
-    $dot.ForeColor = $slate
-    $taskLabel.Text = "Offline (starting...)"
-    $toggleBtn.Text = "Start"
-    $toggleBtn.ForeColor = $textMuted
-    return
-  }
-  $st = $script:activeState
-  if (-not $st) { return }
-  $elapsed = Get-CurrentMs $st
-  $timeLabel.Text = Format-Elapsed $elapsed
-
-  $name = if ($st.taskName -and $st.taskName.Trim()) { $st.taskName.Trim() } else { "Study Clock" }
-  $taskLabel.Text = $name
-
-  if ($st.status -eq "running") {
-    $dot.ForeColor = $emerald
-    $toggleBtn.Text = "Pause"
-    $toggleBtn.ForeColor = $amber
-  } elseif ($st.status -eq "paused") {
-    $dot.ForeColor = $amber
-    $toggleBtn.Text = "Resume"
-    $toggleBtn.ForeColor = $emerald
-  } else {
-    $dot.ForeColor = $slate
-    $toggleBtn.Text = "Start"
-    $toggleBtn.ForeColor = $emerald
-  }
-  $doneBtn.Enabled = ($elapsed -ge 1000)
 }
 
 function Invoke-ToggleTimer {
@@ -338,19 +505,31 @@ function Invoke-FinishSession {
   $res = Invoke-ClockApi "POST" "/api/sessions" $payload
   if ($res -and $res.active) {
     $script:activeState = $res.active
-    Update-Ui
+    Sync-FromServer
     $tray.ShowBalloonTip(2000, "Session Saved", "Logged $([math]::Round($elapsed / 60000, 1)) min to Study Clock.", [System.Windows.Forms.ToolTipIcon]::Info)
   }
 }
 
-# Wire buttons
-$toggleBtn.Add_Click({ Invoke-ToggleTimer })
-$doneBtn.Add_Click({ Invoke-FinishSession })
-$openBtn.Add_Click({ Open-MainWindow })
-$hideBtn.Add_Click({ $form.Hide() })
-$timeLabel.Add_DoubleClick({ Open-MainWindow })
+# Drag anywhere on the card
+$Card.Add_MouseLeftButtonDown({
+  param($s, $e)
+  if ($e.ButtonState -eq [System.Windows.Input.MouseButtonState]::Pressed) {
+    try { $window.DragMove() } catch {}
+    Save-WidgetPos $window.Left $window.Top
+  }
+})
 
-# System Tray Icon & Context Menu
+# Wire buttons
+$ToggleBtn.Add_Click({ Invoke-ToggleTimer })
+$FinishBtn.Add_Click({ Invoke-FinishSession })
+$OpenIconBtn.Add_Click({ Open-MainWindow })
+$HideIconBtn.Add_Click({ $window.Hide() })
+$TimeText.Add_MouseLeftButtonDown({
+  param($s, $e)
+  if ($e.ClickCount -eq 2) { Open-MainWindow }
+})
+
+# System Tray Icon
 $tray = New-Object System.Windows.Forms.NotifyIcon
 $tray.Text = "Study Clock"
 $tray.Visible = $true
@@ -370,7 +549,7 @@ $miQuit   = $menu.Items.Add("Quit Study Clock")
 
 $miOpen.Add_Click({ Open-MainWindow })
 $miWidget.Add_Click({
-  if ($form.Visible) { $form.Hide() } else { $form.Show(); $form.BringToFront() }
+  if ($window.IsVisible) { $window.Hide() } else { $window.Show(); $window.Activate() | Out-Null }
 })
 $miToggle.Add_Click({ Invoke-ToggleTimer })
 $miData.Add_Click({
@@ -384,39 +563,38 @@ $miQuit.Add_Click({
   $tray.Dispose()
   $tickTimer.Stop()
   $syncTimer.Stop()
-  $form.Close()
-  [System.Windows.Forms.Application]::Exit()
+  $window.Close()
 })
 
 $tray.ContextMenuStrip = $menu
 $tray.Add_DoubleClick({ Open-MainWindow })
 
-# Timers: fast UI tick (250ms) + server sync (2000ms)
-$tickTimer = New-Object System.Windows.Forms.Timer
-$tickTimer.Interval = 250
+# WPF DispatcherTimers (smooth UI thread updates)
+$tickTimer = New-Object System.Windows.Threading.DispatcherTimer
+$tickTimer.Interval = [TimeSpan]::FromMilliseconds(250)
 $tickTimer.Add_Tick({ Update-Ui })
 
-$syncTimer = New-Object System.Windows.Forms.Timer
-$syncTimer.Interval = 2000
+$syncTimer = New-Object System.Windows.Threading.DispatcherTimer
+$syncTimer.Interval = [TimeSpan]::FromSeconds(2)
 $syncTimer.Add_Tick({ Sync-FromServer })
+
+$window.Add_Closed({
+  Save-WidgetPos $window.Left $window.Top
+  $tray.Visible = $false
+  $tray.Dispose()
+  $tickTimer.Stop()
+  $syncTimer.Stop()
+})
 
 Sync-FromServer
 $tickTimer.Start()
 $syncTimer.Start()
 
-$form.Add_FormClosing({
-  param($s, $e)
-  Save-WidgetPos $form.Left $form.Top
-  $tray.Visible = $false
-  $tray.Dispose()
-})
-
-if (-not $StartHidden) {
-  [System.Windows.Forms.Application]::Run($form)
+if ($StartHidden) {
+  $window.Hide()
+  [System.Windows.Threading.Dispatcher]::Run()
 } else {
-  $form.WindowState = [System.Windows.Forms.FormWindowState]::Normal
-  $form.Add_Shown({ $form.Hide() })
-  [System.Windows.Forms.Application]::Run($form)
+  $null = $window.ShowDialog()
 }
 
 $mutex.ReleaseMutex()
