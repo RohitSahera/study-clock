@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Study Clock</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23141413'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23ffffff' stroke-width='2.2'/%3E%3Cpath d='M16 11v5l3.2 2' fill='none' stroke='%232dd4bf' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/styles.css?v=3" />
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                <circle cx="12" cy="12" r="9"></circle>
+                <path d="M12 7v5l3 2"></path>
+              </svg>
+            </span>
+            <span id="workspace-title" class="brand-title">Study Clock</span>
+          </div>
+          <span id="sync-badge" class="sync-badge" title="R2 Synced" aria-live="polite">
+            <span class="sync-dot"></span>
+            <span id="sync-text" class="sync-text">Synced</span>
+          </span>
+        </div>
+
+        <nav class="nav-tabs" aria-label="Views">
+          <button type="button" class="nav-tab is-active" data-tab="focus">Focus</button>
+          <button type="button" class="nav-tab" data-tab="journal">Journal</button>
+          <button type="button" class="nav-tab" data-tab="insights">Insights</button>
+        </nav>
+
+        <div class="topbar-actions">
+          <button type="button" id="btn-manual-log" class="btn-icon-label" title="Log a past session">
+            + Log
+          </button>
+          <button type="button" id="btn-theme" class="btn-icon" title="Toggle theme" aria-label="Toggle theme">
+            <svg id="icon-sun" class="hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+            <svg id="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+          <button type="button" id="btn-settings" class="btn-icon" title="Settings" aria-label="Settings">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+          <button type="button" id="btn-lock-now" class="btn-icon hidden" title="Lock workspace" aria-label="Lock workspace">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+              <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="main-content">
+        <!-- FOCUS VIEW -->
+        <section id="view-focus" class="tab-view is-active">
+          <!-- Quiet Show-Up Progress Bar -->
+          <div class="daily-bar" id="daily-bar">
+            <div class="daily-bar-meta">
+              <span class="daily-stat">Today <strong id="strip-today-time">0m</strong></span>
+              <span class="daily-sep" aria-hidden="true">·</span>
+              <span class="daily-muted">Goal <span id="strip-daily-goal">4h</span></span>
+            </div>
+            <div class="daily-track" aria-hidden="true">
+              <div id="strip-progress-fill" class="daily-fill" style="width: 0%"></div>
+              <div id="strip-floor-tick" class="daily-floor-tick" title="Minimum viable day"></div>
+            </div>
+            <div class="daily-bar-right">
+              <span id="strip-consistency" class="consistency-pill">Ready</span>
+            </div>
+          </div>
+
+          <!-- Stale Session Guardrail (only shown when returning to long-paused or prior-day timer) -->
+          <div id="stale-banner" class="stale-banner hidden" role="alert">
+            <span id="stale-banner-text"></span>
+            <div class="stale-banner-actions">
+              <button type="button" id="btn-stale-keep" class="btn btn-primary btn-sm">Keep &amp; Save</button>
+              <button type="button" id="btn-stale-discard" class="btn btn-ghost btn-sm">Discard</button>
+            </div>
+          </div>
+
+          <!-- Primary Instrument -->
+          <div id="instrument-card" class="instrument-card">
+            <div id="intent-eyebrow" class="intent-eyebrow hidden"></div>
+            <div class="intent-wrap">
+              <svg class="intent-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9"></path>
+                <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
+              </svg>
+              <input
+                id="task-name-input"
+                type="text"
+                class="intent-input"
+                placeholder="Type task (e.g. TDS Q2, MLP week 7)..."
+                maxlength="160"
+                autocomplete="off"
+                aria-label="Current task intent"
+              />
+            </div>
+
+            <!-- Precision Ring Clock -->
+            <div class="dial-stage">
+              <div id="ring-dial" class="ring-dial">
+                <svg class="dial-svg" viewBox="0 0 320 320" aria-hidden="true">
+                  <g id="dial-ticks"></g>
+                  <circle class="dial-track" cx="160" cy="160" r="142" />
+                  <circle id="dial-arc" class="dial-arc" cx="160" cy="160" r="142" />
+                </svg>
+                <div class="dial-center">
+                  <div id="clock-readout" class="clock-readout" role="timer" aria-live="off" aria-label="00:00">
+                    <span id="clock-main">00:00</span><span id="clock-cs" class="clock-cs">.00</span>
+                  </div>
+                  <div id="clock-caption" class="clock-caption">Ready</div>
+                </div>
+              </div>
+
+              <!-- Optional Classic LCD Mode (Settings toggle) -->
+              <div id="lcd-dial" class="lcd-dial hidden">
+                <div id="lcd-display" class="clock-display" role="timer" aria-live="off" aria-label="00:00.00"></div>
+                <div id="lcd-caption" class="clock-caption">Ready</div>
+              </div>
+            </div>
+
+            <!-- Target Complete / Momentum Prompt -->
+            <div id="target-hit-strip" class="target-hit-strip hidden">
+              <span id="target-hit-text">Target reached.</span>
+              <div class="target-hit-actions">
+                <button type="button" id="btn-start-break" class="btn btn-secondary btn-sm">5m Break</button>
+                <button type="button" id="btn-extend-10" class="btn btn-ghost btn-sm">+10m</button>
+                <button type="button" id="btn-hit-finish" class="btn btn-primary btn-sm">Finish</button>
+              </div>
+            </div>
+
+            <!-- Target Preset Pills -->
+            <div id="target-pills" class="target-segmented" role="group" aria-label="Session target">
+              <button type="button" class="t-pill" data-target="5">5m</button>
+              <button type="button" class="t-pill is-active" data-target="25">25m</button>
+              <button type="button" class="t-pill" data-target="45">45m</button>
+              <button type="button" class="t-pill" data-target="60">60m</button>
+              <button type="button" class="t-pill" data-target="0">Open</button>
+            </div>
+
+            <!-- Primary Controls -->
+            <div class="controls-row">
+              <button type="button" id="btn-ignite-5" class="btn btn-ghost btn-lg hidden">Just 5m</button>
+              <button type="button" id="btn-start-pause" class="btn btn-primary btn-xl">Start</button>
+              <button type="button" id="btn-slip" class="btn btn-secondary btn-lg hidden" title="Log a distraction (D)">
+                Slip <span id="slip-badge" class="slip-badge">0</span>
+              </button>
+              <button type="button" id="btn-finish" class="btn btn-accent btn-lg hidden" title="Finish and save (S)">
+                Finish
+              </button>
+              <button type="button" id="btn-reset" class="btn-icon-subtle hidden" title="Discard session (R)" aria-label="Reset timer">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+                  <path d="M3 3v5h5"></path>
+                </svg>
+              </button>
+            </div>
+
+            <!-- Ephemeral 1-Tap Slip Tag Strip (auto-hides after 5s) -->
+            <div id="slip-tag-strip" class="slip-tag-strip hidden" role="group" aria-label="What pulled your focus?">
+              <span class="slip-tag-label">What happened?</span>
+              <button type="button" class="s-tag" data-slip-tag="mind">Mind</button>
+              <button type="button" class="s-tag" data-slip-tag="stuck">Stuck</button>
+              <button type="button" class="s-tag" data-slip-tag="phone">Phone</button>
+              <button type="button" class="s-tag" data-slip-tag="tab">Tab</button>
+              <button type="button" class="s-tag" data-slip-tag="fatigue">Fatigue</button>
+              <button type="button" class="s-tag" data-slip-tag="noise">Noise</button>
+            </div>
+
+            <!-- Tactical Whisper (shown calmly on 'Stuck' or break) -->
+            <p id="tactical-whisper" class="tactical-whisper hidden"></p>
+
+            <!-- Quiet Single-Line Context Strip -->
+            <div class="context-strip">
+              <label class="ctx-item" title="Category">
+                <select id="category-select" class="ctx-select" aria-label="Category"></select>
+              </label>
+              <span class="ctx-dot" aria-hidden="true">·</span>
+              <div id="solo-mode-group" class="ctx-mode-group" role="group" aria-label="Practice mode">
+                <button type="button" class="ctx-pill is-active" data-solo="solo" title="Solving solo before checking AI/notes">Solo</button>
+                <button type="button" class="ctx-pill" data-solo="assisted" title="With AI, hints, or solution open">Assisted</button>
+                <button type="button" class="ctx-pill" data-solo="passive" title="Watching lectures or reading">Passive</button>
+              </div>
+              <span class="ctx-dot" aria-hidden="true">·</span>
+              <div id="energy-dots" class="ctx-energy" role="group" aria-label="Optional energy check-in (1 to 5)">
+                <span class="ctx-label">Energy</span>
+                <button type="button" class="e-dot" data-energy="1" title="1 · Depleted" aria-label="Energy 1"></button>
+                <button type="button" class="e-dot" data-energy="2" title="2 · Low" aria-label="Energy 2"></button>
+                <button type="button" class="e-dot" data-energy="3" title="3 · Steady" aria-label="Energy 3"></button>
+                <button type="button" class="e-dot" data-energy="4" title="4 · Sharp" aria-label="Energy 4"></button>
+                <button type="button" class="e-dot" data-energy="5" title="5 · Peak" aria-label="Energy 5"></button>
+              </div>
+              <span class="ctx-dot" aria-hidden="true">·</span>
+              <button type="button" id="btn-ambient" class="ctx-btn" title="Cycle focus audio (M)">Sound: Off</button>
+              <button type="button" id="btn-fullscreen" class="ctx-btn" title="Fullscreen focus (F)" aria-label="Fullscreen focus">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Daily If-Then Anchor & Recent Chips -->
+          <div class="below-stage">
+            <button type="button" id="anchor-line" class="anchor-line hidden" title="Edit daily anchor in Settings"></button>
+            <div id="recent-tasks-wrap" class="recent-strip hidden">
+              <div id="recent-tasks-list" class="recent-list"></div>
+            </div>
+            <div class="shortcuts-hint">
+              <span><kbd>Space</kbd> Start/Pause</span>
+              <span><kbd>D</kbd> Slip</span>
+              <span><kbd>S</kbd> Finish</span>
+              <span><kbd>M</kbd> Sound</span>
+              <span><kbd>F</kbd> Fullscreen</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- JOURNAL VIEW -->
+        <section id="view-journal" class="tab-view">
+          <div class="section-toolbar">
+            <div class="toolbar-left">
+              <input id="history-search" type="search" class="input" placeholder="Search tasks or notes..." />
+              <select id="history-category-filter" class="select">
+                <option value="all">All categories</option>
+              </select>
+              <select id="history-mode-filter" class="select">
+                <option value="all">All modes</option>
+                <option value="solo">Solo</option>
+                <option value="assisted">Assisted</option>
+                <option value="passive">Passive</option>
+              </select>
+            </div>
+            <div class="toolbar-right">
+              <div class="segmented" role="group" aria-label="Journal view">
+                <button type="button" class="seg-btn is-active" data-history-mode="sessions">Timeline</button>
+                <button type="button" class="seg-btn" data-history-mode="tasks">By Task</button>
+              </div>
+              <a href="/api/export?format=csv" class="btn btn-secondary btn-sm">CSV</a>
+            </div>
+          </div>
+          <div id="history-container"></div>
+        </section>
+
+        <!-- INSIGHTS VIEW -->
+        <section id="view-insights" class="tab-view">
+          <div id="insights-container"></div>
+        </section>
+      </main>
+    </div>
+
+    <!-- FINISH SESSION MODAL (fast 3-second save) -->
+    <div id="modal-finish" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="finish-modal-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 id="finish-modal-title">Save Session</h3>
+          <button type="button" class="btn-icon modal-close" data-close="modal-finish" aria-label="Close">✕</button>
+        </div>
+        <form id="form-finish" class="modal-body">
+          <div class="finish-banner">
+            <div>
+              <span class="muted small">Tracked</span>
+              <div id="finish-duration-text" class="finish-duration">00:00</div>
+            </div>
+            <div class="finish-stats">
+              <span id="finish-breaks-text">0 breaks</span>
+              <span id="finish-slips-text">0 slips</span>
+              <span id="finish-mode-text">Solo</span>
+            </div>
+          </div>
+
+          <label class="field">
+            <span>What did you work on?</span>
+            <input id="finish-task-name" type="text" class="input" required maxlength="160" />
+          </label>
+
+          <div class="field-row">
+            <div class="field">
+              <span>Target status</span>
+              <div id="finish-target-status-group" class="pill-choice">
+                <button type="button" class="choice-btn is-active" data-tstatus="completed">Done</button>
+                <button type="button" class="choice-btn" data-tstatus="partial">Partial</button>
+                <button type="button" class="choice-btn" data-tstatus="pivoted">Pivoted</button>
+              </div>
+            </div>
+            <div class="field">
+              <span>Focus quality</span>
+              <div id="finish-rating-group" class="pill-choice">
+                <button type="button" class="choice-btn is-active" data-rating="deep">Deep</button>
+                <button type="button" class="choice-btn" data-rating="steady">Steady</button>
+                <button type="button" class="choice-btn" data-rating="distracted">Scattered</button>
+              </div>
+            </div>
+          </div>
+
+          <label class="field">
+            <span>Next step for tomorrow <span class="muted">(auto-loaded next time)</span></span>
+            <input id="finish-next-step" type="text" class="input" maxlength="240" placeholder="e.g., Redo Q4 edge cases solo before opening hints" />
+          </label>
+
+          <label class="field">
+            <span>Note <span class="muted">(optional)</span></span>
+            <textarea id="finish-note" class="textarea" rows="2" maxlength="1000" placeholder="What clicked? Where did you get stuck?"></textarea>
+          </label>
+
+          <details class="optional-details">
+            <summary>Optional details (Category, Mode, Load, Mood, Energy)</summary>
+            <div class="details-inner">
+              <div class="field-row">
+                <label class="field">
+                  <span>Category</span>
+                  <select id="finish-category" class="select"></select>
+                </label>
+                <label class="field">
+                  <span>Practice mode</span>
+                  <select id="finish-solo-mode" class="select">
+                    <option value="solo">Solo Recall</option>
+                    <option value="assisted">AI / Assisted</option>
+                    <option value="passive">Passive Lecture</option>
+                  </select>
+                </label>
+              </div>
+              <div class="field-row">
+                <label class="field">
+                  <span>Cognitive load</span>
+                  <select id="finish-load" class="select">
+                    <option value="light">Light / Passive</option>
+                    <option value="medium">Medium / Active</option>
+                    <option value="heavy">Heavy Cognitive</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Feeling</span>
+                  <select id="finish-mood" class="select">
+                    <option value="">Not set</option>
+                    <option value="sharp">Sharp &amp; Alert</option>
+                    <option value="calm">Calm &amp; Steady</option>
+                    <option value="restless">Restless / Anxious</option>
+                    <option value="tired">Tired / Foggy</option>
+                    <option value="low_drive">Low Drive</option>
+                  </select>
+                </label>
+              </div>
+              <div class="field-row">
+                <label class="field">
+                  <span>End energy (optional)</span>
+                  <select id="finish-energy-end" class="select">
+                    <option value="">Not set</option>
+                    <option value="1">1 · Depleted</option>
+                    <option value="2">2 · Low</option>
+                    <option value="3">3 · Steady</option>
+                    <option value="4">4 · Sharp</option>
+                    <option value="5">5 · Peak</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Slips count</span>
+                  <input id="finish-distraction-count" type="number" class="input" min="0" max="500" value="0" />
+                </label>
+              </div>
+            </div>
+          </details>
+
+          <p id="finish-gentle-note" class="gentle-note hidden"></p>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-ghost" data-close="modal-finish">Keep Timing</button>
+            <button type="submit" id="btn-confirm-finish" class="btn btn-primary">Save</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- MANUAL / EDIT SESSION MODAL -->
+    <div id="modal-session" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="session-modal-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 id="session-modal-title">Log Past Session</h3>
+          <button type="button" class="btn-icon modal-close" data-close="modal-session" aria-label="Close">✕</button>
+        </div>
+        <form id="form-session" class="modal-body">
+          <input type="hidden" id="session-edit-id" />
+          <input type="hidden" id="session-edit-month" />
+          <label class="field">
+            <span>Task Name</span>
+            <input id="session-task-name" type="text" class="input" required maxlength="160" placeholder="What did you finish?" />
+          </label>
+          <div class="field-row">
+            <label class="field">
+              <span>Category</span>
+              <select id="session-category" class="select"></select>
+            </label>
+            <label class="field">
+              <span>Duration (min)</span>
+              <input id="session-minutes" type="number" class="input" min="1" max="1440" value="25" required />
+            </label>
+            <label class="field">
+              <span>Date</span>
+              <input id="session-date" type="date" class="input" required />
+            </label>
+          </div>
+          <div class="field-row">
+            <label class="field">
+              <span>Mode</span>
+              <select id="session-solo-mode" class="select">
+                <option value="">Unspecified</option>
+                <option value="solo">Solo Recall</option>
+                <option value="assisted">AI / Assisted</option>
+                <option value="passive">Passive Lecture</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Focus</span>
+              <select id="session-rating" class="select">
+                <option value="deep">Deep</option>
+                <option value="steady">Steady</option>
+                <option value="distracted">Scattered</option>
+                <option value="">Unspecified</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Slips</span>
+              <input id="session-distractions" type="number" class="input" min="0" max="500" value="0" />
+            </label>
+          </div>
+          <div class="field-row">
+            <label class="field">
+              <span>Load</span>
+              <select id="session-load" class="select">
+                <option value="">Unspecified</option>
+                <option value="light">Light / Passive</option>
+                <option value="medium">Medium / Active</option>
+                <option value="heavy">Heavy Cognitive</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Feeling</span>
+              <select id="session-mood" class="select">
+                <option value="">Unspecified</option>
+                <option value="sharp">Sharp &amp; Alert</option>
+                <option value="calm">Calm &amp; Steady</option>
+                <option value="restless">Restless / Anxious</option>
+                <option value="tired">Tired / Foggy</option>
+                <option value="low_drive">Low Drive</option>
+              </select>
+            </label>
+          </div>
+          <label class="field">
+            <span>Next step (optional)</span>
+            <input id="session-next-step" type="text" class="input" maxlength="240" />
+          </label>
+          <label class="field">
+            <span>Note (optional)</span>
+            <textarea id="session-note" class="textarea" rows="2" maxlength="1000"></textarea>
+          </label>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-ghost" data-close="modal-session">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- SETTINGS MODAL -->
+    <div id="modal-settings" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+      <div class="modal-card modal-card-lg">
+        <div class="modal-header">
+          <h3 id="settings-modal-title">Settings</h3>
+          <button type="button" class="btn-icon modal-close" data-close="modal-settings" aria-label="Close">✕</button>
+        </div>
+        <form id="form-settings" class="modal-body">
+          <div class="field-row">
+            <label class="field">
+              <span>Workspace Name</span>
+              <input id="set-workspace-name" type="text" class="input" maxlength="80" required />
+            </label>
+            <label class="field">
+              <span>Clock Style</span>
+              <select id="set-clock-style" class="select">
+                <option value="ring">Precision Ring</option>
+                <option value="lcd">Classic 7-Segment LCD</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="field-row">
+            <label class="field">
+              <span>Daily Floor (min)</span>
+              <input id="set-floor-minutes" type="number" class="input" min="5" max="240" required />
+            </label>
+            <label class="field">
+              <span>Daily Goal (min)</span>
+              <input id="set-daily-goal" type="number" class="input" min="15" max="960" required />
+            </label>
+            <label class="field">
+              <span>Default Block (min)</span>
+              <input id="set-target-session" type="number" class="input" min="5" max="240" required />
+            </label>
+          </div>
+
+          <div class="field-row">
+            <label class="field">
+              <span>Weekly Goal (min)</span>
+              <input id="set-weekly-goal" type="number" class="input" min="30" max="6720" required />
+            </label>
+            <label class="field">
+              <span>Daily Anchor Time</span>
+              <input id="set-anchor-time" type="time" class="input" />
+            </label>
+          </div>
+
+          <label class="field">
+            <span>Daily Anchor Task (your if-then default)</span>
+            <input id="set-anchor-task" type="text" class="input" maxlength="120" placeholder="e.g., MLP OPPE 2 Practice (solo)" />
+          </label>
+
+          <label class="field">
+            <span>Categories (comma-separated)</span>
+            <input id="set-categories" type="text" class="input" />
+          </label>
+
+          <div class="toggle-row">
+            <label class="checkbox-label">
+              <input id="set-centiseconds" type="checkbox" />
+              <span>Show centiseconds (.00)</span>
+            </label>
+            <label class="checkbox-label">
+              <input id="set-sound" type="checkbox" />
+              <span>Subtle chimes</span>
+            </label>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="field-row">
+            <label class="field">
+              <span>Optional Lock PIN (4+ chars)</span>
+              <input id="set-pin" type="password" class="input" placeholder="Leave blank to keep unchanged" autocomplete="new-password" />
+            </label>
+            <div class="field field-end">
+              <button type="button" id="btn-remove-pin" class="btn btn-ghost btn-sm hidden">Remove PIN</button>
+              <span id="pin-status-hint" class="muted small"></span>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="backup-row">
+            <div>
+              <strong>Data Backup</strong>
+              <p class="muted small">All sessions live in your Cloudflare R2 bucket.</p>
+            </div>
+            <div class="backup-actions">
+              <a href="/api/export?format=json" class="btn btn-secondary btn-sm">JSON</a>
+              <a href="/api/export?format=csv" class="btn btn-secondary btn-sm">CSV</a>
+              <label class="btn btn-ghost btn-sm upload-btn">
+                Import JSON
+                <input id="import-json-input" type="file" accept="application/json,.json" hidden />
+              </label>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-ghost" data-close="modal-settings">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Settings</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- LOCK OVERLAY -->
+    <div id="lock-overlay" class="lock-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="lock-title">
+      <div class="lock-card">
+        <div class="brand-mark brand-mark-lg" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+        </div>
+        <h2 id="lock-title">Workspace Locked</h2>
+        <p class="muted">Enter your PIN to continue.</p>
+        <form id="form-unlock" class="lock-form">
+          <input id="unlock-pin-input" type="password" class="input input-lg" placeholder="PIN" required autofocus />
+          <p id="unlock-error" class="error-text hidden"></p>
+          <button type="submit" class="btn btn-primary btn-lg">Unlock</button>
+        </form>
+      </div>
+    </div>
+
+    <div id="toast-region" class="toast-region" aria-live="polite"></div>
+
+    <script type="module" src="/js/app.js?v=3"></script>
+  </body>
+</html>
