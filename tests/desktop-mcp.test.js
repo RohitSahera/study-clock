@@ -90,6 +90,9 @@ test("desktop server: serves /_desktop/health, /api/bootstrap, and static assets
     assert.match(htmlRes.headers.get("content-type") || "", /text\/html/);
     const html = await htmlRes.text();
     assert.match(html, /Study Clock/i);
+    assert.match(html, /#sync-badge\s*\{\s*display:\s*none\s*!important;\s*\}/);
+    assert.match(html, /stored locally on this computer/);
+    assert.doesNotMatch(html, /Cloudflare R2 bucket/);
 
     const jsRes = await fetch(`${baseUrl}/js/app.js`);
     assert.equal(jsRes.status, 200);
