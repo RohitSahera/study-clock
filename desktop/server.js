@@ -66,7 +66,23 @@ function createLocalAssetsBinding(publicDir) {
 
       const ext = path.extname(filePath).toLowerCase();
       const contentType = MIME_MAP[ext] || "application/octet-stream";
-      const body = fs.readFileSync(filePath);
+      let body = fs.readFileSync(filePath);
+
+      // In local desktop mode, hide the unnecessary cloud "Synced" badge and
+      // replace the Cloudflare R2 copy with accurate local-storage copy.
+      if (ext === ".html" && path.basename(filePath).toLowerCase() === "index.html") {
+        let html = body.toString("utf8");
+        html = html.replace(
+          "</head>",
+          '  <style id="desktop-mode-overrides">#sync-badge { display: none !important; }</style>\n</head>'
+        );
+        html = html.replace(
+          "All sessions live in your Cloudflare R2 bucket.",
+          "All sessions are stored locally on this computer."
+        );
+        body = Buffer.from(html, "utf8");
+      }
+
       return new Response(body, {
         status: 200,
         headers: {
