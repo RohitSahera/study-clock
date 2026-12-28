@@ -12,7 +12,13 @@ Add-Type -AssemblyName System.Drawing
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $IconPath = Join-Path $ScriptDir "study-clock.ico"
-$DataRoot = if ($env:STUDY_CLOCK_DATA_DIR) { Split-Path -Parent $env:STUDY_CLOCK_DATA_DIR } else { Join-Path $env:LOCALAPPDATA "StudyClock" }
+$DataRoot = if ($env:STUDY_CLOCK_DATA_DIR) {
+  Split-Path -Parent $env:STUDY_CLOCK_DATA_DIR
+} elseif (Test-Path "D:\") {
+  "D:\StudyClock"
+} else {
+  Join-Path $env:LOCALAPPDATA "StudyClock"
+}
 $WidgetStatePath = Join-Path $DataRoot "widget-state.json"
 
 # Single-instance guard
