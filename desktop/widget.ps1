@@ -104,7 +104,7 @@ function ConvertFrom-Hex([string]$hex) {
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Study Clock"
-        Width="316" Height="162"
+        Width="324" Height="202"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -188,7 +188,7 @@ function ConvertFrom-Hex([string]$hex) {
         <DropShadowEffect BlurRadius="22" ShadowDepth="6" Direction="270" Opacity="0.22" Color="#000000"/>
       </Border.Effect>
 
-      <Grid Margin="16,12,14,13">
+      <Grid Margin="16,14,14,15">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="*"/>
@@ -216,26 +216,27 @@ function ConvertFrom-Hex([string]$hex) {
         </Grid>
 
         <!-- Row 1: Crisp circular progress ring + live timer + meta -->
-        <Grid Grid.Row="1" Margin="0,6,0,8">
+        <Grid Grid.Row="1" Margin="0,8,0,12">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="*"/>
           </Grid.ColumnDefinitions>
 
-          <Grid Grid.Column="0" Width="46" Height="46" Margin="0,0,12,0" VerticalAlignment="Center">
-            <Ellipse x:Name="RingTrack" Stroke="#EAE8E1" StrokeThickness="4"/>
-            <Path x:Name="RingArc" Stroke="#0F766E" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-            <TextBlock x:Name="RingPctText" Text="0%" FontFamily="Segoe UI" FontSize="9.5" FontWeight="Bold"
+          <Grid Grid.Column="0" Width="54" Height="54" Margin="0,0,14,0" VerticalAlignment="Center">
+            <Ellipse x:Name="RingTrack" Width="46" Height="46" Stroke="#EAE8E1" StrokeThickness="4" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <Path x:Name="RingArc" Width="54" Height="54" Stroke="#0F766E" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+            <TextBlock x:Name="RingPctText" Text="0%" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold"
                        Foreground="#71706B" HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Grid>
 
           <StackPanel Grid.Column="1" VerticalAlignment="Center">
             <TextBlock x:Name="TimeText" Text="00:00"
-                       FontFamily="Cascadia Mono, Consolas, Courier New"
+                       FontFamily="Segoe UI"
+                       Typography.NumeralAlignment="Tabular"
                        FontSize="30" FontWeight="SemiBold"
-                       Foreground="#141413" Margin="0,-3,0,0"/>
+                       Foreground="#141413" Margin="0,-2,0,3"/>
             <TextBlock x:Name="MetaText" Text="Target 25m · Today 0m"
-                       FontFamily="Segoe UI" FontSize="10.5"
+                       FontFamily="Segoe UI" FontSize="11"
                        Foreground="#71706B" Margin="1,0,0,0"/>
           </StackPanel>
         </Grid>
@@ -336,7 +337,7 @@ function Update-Ring([double]$fraction, [string]$colorHex) {
     return
   }
   if ($f -ge 0.999) { $f = 0.999 }
-  $cx = 23.0; $cy = 23.0; $r = 21.0
+  $cx = 27.0; $cy = 27.0; $r = 21.0
   $startAngle = -90.0 * [math]::PI / 180.0
   $sweepAngle = ($f * 360.0) * [math]::PI / 180.0
   $endAngle = $startAngle + $sweepAngle
